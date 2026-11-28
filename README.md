@@ -31,10 +31,39 @@ If renting on Vast, select **Ubuntu 22.04 VM**, not a container-only template. A
 
 ## 1. Connect to the GPU host
 
-Use the SSH host and port shown in your provider's connection panel:
+Create a dedicated SSH key on **your own computer** if you do not already have one. Keep passphrase entry outside recordings. Never overwrite an existing private key.
+
+Linux/macOS:
+
+```bash
+install -d -m 700 ~/.ssh
+test ! -e ~/.ssh/flop_testnet || exit 1
+ssh-keygen -t ed25519 -f ~/.ssh/flop_testnet -C flop-testnet
+cat ~/.ssh/flop_testnet.pub
+```
+
+Windows PowerShell (alternative to the Linux/macOS block):
+
+```powershell
+$flopSshKey = Join-Path $env:USERPROFILE '.ssh\flop_testnet'
+if (Test-Path -LiteralPath $flopSshKey) { throw 'Keep the existing SSH key.' }
+New-Item -ItemType Directory -Force (Split-Path $flopSshKey) | Out-Null
+ssh-keygen -t ed25519 -f $flopSshKey -C flop-testnet
+Get-Content -LiteralPath ($flopSshKey + '.pub')
+```
+
+Add only the displayed `.pub` key to your provider's SSH key settings **before creating the VM**. The private key stays on your computer. On Vast, select a full Ubuntu VM template and check the actual GPU and HTTPS networking allocation before paying.
+
+Use the SSH host and port shown in your provider's connection panel (Linux/macOS):
 
 ```bash
 ssh -i ~/.ssh/flop_testnet -p SSH_PORT root@SERVER_IP
+```
+
+On Windows PowerShell, connect with your local key path instead:
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\flop_testnet" -p SSH_PORT root@SERVER_IP
 ```
 
 Keep the private SSH key on your own machine. Check the server identity when first connecting. The following commands run as root on the GPU VM.
@@ -152,14 +181,22 @@ Keep key generation outside screen recordings, screenshots and shared shell logs
 
 ```bash
 cd /opt/flop-miner
+set -e
+set +x
 umask 077
-test ! -e miner-key.json && test ! -e signer
+if [ -e miner-key.json ] || [ -e signer ] || [ -e miner.json ]; then
+  echo "Existing miner identity found; stop and use the restart steps." >&2
+  exit 1
+fi
 CLI=$(jq -er '.cli.image' releases-current.json)
 docker run --rm --network none "$CLI" --offline keys generate \
   --type sr25519 --name khenzarweb3-testnet-miner --show-secret --json > miner-key.json
 jq -er .mnemonic miner-key.json > signer
 read -rs -p 'Keystore password: ' FLOP_KEY_PASSWORD; echo
+test -n "$FLOP_KEY_PASSWORD"
 export FLOP_KEY_PASSWORD
+printf '%s\n' "$FLOP_KEY_PASSWORD" > miner-keystore-password
+chmod 600 miner-keystore-password
 export MINER_SECRET="$(cat signer)"
 docker run --rm --network none -e MINER_SECRET -e FLOP_KEY_PASSWORD \
   -v /opt/flop-miner:/work "$CLI" --offline keys import --type sr25519 \
@@ -193,7 +230,7 @@ Choose one:
 
 ![HTTPS route check](assets/screenshots/09-https-route-check.png)
 
-See [NETWORKING.md](NETWORKING.md). A second VPS is not a universal requirement. A changing quick-tunnel URL is unsuitable. Test the route before sponsorship; a certificate alone does not verify the actual worker.
+See [NETWORKING.md](NETWORKING.md) for the route branches and [RELAY.md](RELAY.md) for an optional restricted SSH bridge. A second VPS is not a universal requirement. A changing quick-tunnel URL is unsuitable. Test the route before sponsorship; a certificate alone does not verify the actual worker.
 
 ## 10. Configure the selected model
 
@@ -262,6 +299,9 @@ services:
   backend:
     environment:
       CALIBRATION_ENABLED: "1"
+  worker:
+    environment:
+      POLL_INTERVAL: "15000"
 YAML
 ```
 
@@ -274,7 +314,17 @@ dc() { docker compose --env-file /opt/flop-miner/miner.env \
   -f /opt/flop-miner/docker-compose.operation.yml "$@"; }
 ```
 
-For direct Caddy HTTPS, add `-f /opt/flop-miner/docker-compose.tls.yml` before `"$@"`. Re-enter the helper after reconnecting.
+For **direct Caddy HTTPS**, use this alternative helper instead. Choose only the helper matching your route:
+
+```bash
+dc() { docker compose --env-file /opt/flop-miner/miner.env \
+  -f /opt/flop-miner/docker-compose.miner.yml \
+  -f /opt/flop-miner/docker-compose.backend.yml \
+  -f /opt/flop-miner/docker-compose.tls.yml \
+  -f /opt/flop-miner/docker-compose.operation.yml "$@"; }
+```
+
+Re-enter your chosen helper after reconnecting. The `POLL_INTERVAL=15000` worker setting matches this installation's supported force-ack polling configuration on worker 0.1.520. It does not change the separate calibration mailbox polling interval or guarantee that shared RPC rate limits disappear.
 
 ## 11. Verify the backend before sponsorship
 
@@ -355,6 +405,15 @@ cd /opt/flop-miner
 
 For the direct Caddy route, use `./self-check.sh` without `--no-tls`.
 
+For a compact status list with the tunnel route:
+
+```bash
+./self-check.sh --json --no-tls \
+  | jq -r '"overall: \(.ok)", (.checks[] | "\(.id): \(.status)")'
+```
+
+![Official self-check: required checks pass; gateway listing remains separate](assets/screenshots/16-official-self-check.png)
+
 Verify separately:
 
 1. Backend measured identity and full serving profile.
@@ -369,6 +428,39 @@ The official self-check does not verify the proof signature or capacity bond and
 ## 15. Back up recovery files privately
 
 Back up `miner-key.json`, `signer`, the encrypted `miner.json`, its password, `miner.env`, `session-keys/enclave.seed` and `audit-keys/evidence.key` to your own private offline storage. Keep the worker-data volume for persistent calibration/mailbox and encrypted audit state.
+
+Create an owner-only recovery archive on the **GPU host** after the worker has created its calibration identity. This copies secrets into an archive without printing them:
+
+```bash
+cd /opt/flop-miner
+umask 077
+worker_data=$(docker volume inspect --format '{{.Mountpoint}}' flop-testnet-miner_worker-data)
+test -s "$worker_data/ghost-x25519.json"
+tar -czf /root/flop-miner-recovery.tar.gz \
+  -C /opt/flop-miner miner-key.json signer miner.json miner-keystore-password \
+  miner.env docker-compose.miner.yml docker-compose.backend.yml \
+  docker-compose.operation.yml releases-current.json session-keys audit-keys \
+  -C "$worker_data" ghost-x25519.json
+chmod 600 /root/flop-miner-recovery.tar.gz
+sha256sum /root/flop-miner-recovery.tar.gz
+```
+
+On **your own computer**, download the archive and compare its hash with the host's value. This is a local command, not a command to run inside the GPU SSH session:
+
+```bash
+scp -i ~/.ssh/flop_testnet -P SSH_PORT \
+  root@SERVER_IP:/root/flop-miner-recovery.tar.gz ./
+```
+
+Windows PowerShell alternative, in the local destination folder:
+
+```powershell
+scp -i "$env:USERPROFILE\.ssh\flop_testnet" -P SSH_PORT `
+  root@SERVER_IP:/root/flop-miner-recovery.tar.gz .
+Get-FileHash -Algorithm SHA256 .\flop-miner-recovery.tar.gz
+```
+
+Keep the archive in private offline storage. It contains signing material and passwords; do not upload it with tutorial media. Preserve the full worker-data volume separately for encrypted audit/session state. If you changed `COMPOSE_PROJECT_NAME`, use that project's worker-data volume name.
 
 After the worker's first startup, also back up `ghost-x25519.json` from its persistent `worker-data` volume. Preserve your Compose configuration and pinned image references so that a restored host uses the same settings. Do not regenerate these identities during a normal restart.
 

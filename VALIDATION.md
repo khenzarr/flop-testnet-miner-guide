@@ -64,3 +64,7 @@ Do not reboot or interrupt `dpkg` during a driver/module update. A successful `n
 Checked on 28 November 2026 at 09:49 UTC through the official explorer API. The miner has an active finalized calibration, version 2, accepted at block **303915**, with **64 verified jobs** and an accepted capacity of **34,912 GFLOP/s**. The explorer reports availability as `available`.
 
 This confirms network calibration. Gateway admission, completed production work and earnings require separate verification; the explorer gateway field `checked` alone does not establish admission.
+
+## Official self-check
+
+On 28 November 2026 at 15:27 UTC, the official `self-check.sh --json --no-tls` completed with `ok: true` and exit code 0. Stack, local session, genesis, finalized chain state, DNS, public endpoint, info proof and endpoint advertisement passed. Gateway listing was `skip`: the tool does not establish admission or paid work. A second read-only check at 15:29 UTC reproduced the same statuses.
