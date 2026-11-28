@@ -68,3 +68,7 @@ This confirms network calibration. Gateway admission, completed production work 
 ## Official self-check
 
 On 28 November 2026 at 15:27 UTC, the official `self-check.sh --json --no-tls` completed with `ok: true` and exit code 0. Stack, local session, genesis, finalized chain state, DNS, public endpoint, info proof and endpoint advertisement passed. Gateway listing was `skip`: the tool does not establish admission or paid work. A second read-only check at 15:29 UTC reproduced the same statuses.
+
+## Release compatibility note
+
+The [official release manifest](https://flop.network/releases.json) was rechecked on 28 November 2026: its latest worker is 0.1.537 and its declared minimum is 0.1.172. The recorded installation and tests above used worker 0.1.520. The guide resolves immutable image references from the current manifest; these recorded results do not establish testing of every subsequent release. Use the official upgrade procedure for an existing deployment. The Qwen3-4B model and its 40,960-token serving profile remain present in the checked manifest.
