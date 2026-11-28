@@ -41,6 +41,7 @@ Registration and endpoint checks: 28 November 2026 at 00:29 UTC. Calibration and
 | Worker | Version 0.1.520; explorer reports `available` at 09:49 UTC |
 | HTTPS session endpoint | Unauthenticated `/session/info` returns 401 |
 | Endpoint advertisement | Published to the Testnet mailbox |
+| Authenticated local readiness | HTTP 200, `is_ready=true`, `calibration.ready=true`; checked at 14:24 UTC |
 | Accepted network calibration | **Accepted at finalized block 303,915; version 2, 64 verified jobs, 34,912 GFLOP/s (09:49 UTC)** |
 | Gateway admission and settled work | **Not confirmed** |
 

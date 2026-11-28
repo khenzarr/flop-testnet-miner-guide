@@ -386,6 +386,10 @@ Use the [official upgrade manual](https://docs.flop.network/docs/upgrade) before
 
 For permanent retirement, follow the pack's `retire.sh` instructions and check open sessions/disputes before deleting the rented machine. Deleting a sponsored active miner is not a normal restart.
 
+## Troubleshooting: RPC rate limits
+
+`-32999 RPC rate limit exceeded` is a failed RPC read, not proof that the worker stopped. Check current readiness and finalized calibration separately. Avoid extra duplicate polling processes, use the supported worker configuration and respect the RPC service limits. Do not rotate miner identities to work around limits. Persistent errors still need investigation even when calibration has been accepted.
+
 ## Official references
 
 See [SOURCES.md](SOURCES.md) for the official onboarding page, pack, live sponsor limits and provider documentation.
